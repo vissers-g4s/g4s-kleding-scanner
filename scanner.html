@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>G4S Kleding Ede — Live Scanner</title>
+  <!-- Modern QR Scanner Library & Native BarcodeDetector Fallback -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      padding: 0;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Topbar */
+    .scanner-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: #1e293b;
+      border-bottom: 1px solid #334155;
+      z-index: 10;
+    }
+    .scanner-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .badge-g4s {
+      background: #e4002b;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 4px;
+      letter-spacing: 0.5px;
+    }
+    .btn-close-scanner {
+      background: #334155;
+      color: #fff;
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 6px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Viewfinder container */
+    .viewfinder-container {
+      flex: 1;
+      position: relative;
+      background: #000;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #scanner-video-region {
+      width: 100%;
+      height: 100%;
+    }
+    #scanner-video-region video {
+      width: 100% !important;
+      height: 100% !important;
+      object-fit: cover !important;
+    }
+
+    /* Target overlay box */
+    .scan-reticle-overlay {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 260px;
+      height: 260px;
+      border: 2px dashed rgba(255, 255, 255, 0.6);
+      border-radius: 16px;
+      pointer-events: none;
+      box-shadow: 0 0 0 4000px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px;
+      z-index: 5;
+    }
+    .scan-reticle-overlay.success-flash {
+      border: 3px solid #22c55e !important;
+      box-shadow: 0 0 0 4000px rgba(34, 197, 94, 0.25) !important;
+      background: rgba(34, 197, 94, 0.15);
+      transition: all 0.15s ease-out;
+    }
+    .scan-reticle-corners {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      top: 0;
+      left: 0;
+      pointer-events: none;
+    }
+    .scan-hint {
+      position: absolute;
+      bottom: 24px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid #475569;
+      color: #cbd5e1;
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+      pointer-events: none;
+      z-index: 6;
+      text-align: center;
+    }
+
+    /* Bottom Control Bar */
+    .scanner-controls {
+      background: #1e293b;
+      border-top: 1px solid #334155;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 10;
+    }
+    .last-scanned-card {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .last-scanned-label {
+      font-size: 11px;
+      color: #94a3b8;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+    .last-scanned-value {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: #38bdf8;
+      word-break: break-all;
+    }
+    .scan-counter-badge {
+      background: #0284c7;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 12px;
+    }
+    .controls-row {
+      display: flex;
+      gap: 10px;
+    }
+    .btn-control {
+      flex: 1;
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 800;
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn-torch {
+      background: #334155;
+      color: #f8fafc;
+      flex: 0 0 54px;
+    }
+    .btn-torch.active {
+      background: #f59e0b;
+      color: #000;
+    }
+    .btn-done {
+      background: #22c55e;
+      color: #fff;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Topbar -->
+  <div class="scanner-topbar">
+    <div class="scanner-title">
+      <span class="badge-g4s">G4S EDE</span>
+      <span id="scanner-mode-title">Live QR-Scanner</span>
+    </div>
+    <button type="button" class="btn-close-scanner" onclick="closeAndReturn()">✕ Klaar</button>
+  </div>
+
+  <!-- Camera Viewfinder -->
+  <div class="viewfinder-container">
+    <div id="scanner-video-region"></div>
+    
+    <!-- Richtkader -->
+    <div class="scan-reticle-overlay" id="reticle">
+      <div></div>
+      <div></div>
+    </div>
+    <div class="scan-hint" id="scan-hint">Richt op de QR-sticker op schap of kleding</div>
+  </div>
+
+  <!-- Bottom status & controls -->
+  <div class="scanner-controls">
+    <div class="last-scanned-card">
+      <div>
+        <div class="last-scanned-label">Laatst gescand:</div>
+        <div class="last-scanned-value" id="last-scanned-text">— Nog geen code gescand —</div>
+      </div>
+      <div>
+        <span class="scan-counter-badge" id="scan-count-badge">0 gescand</span>
+      </div>
+    </div>
+
+    <div class="controls-row">
+      <button type="button" id="btn-torch" class="btn-control btn-torch" onclick="toggleTorch()" title="Zaklamp aan/uit">
+        🔦
+      </button>
+      <button type="button" class="btn-control btn-done" onclick="closeAndReturn()">
+        ✅ Terug naar WebApp
+      </button>
+    </div>
+  </div>
+
+  <script>
+    var urlParams = new URLSearchParams(window.location.search);
+    var isPickorder = urlParams.get('mode') === 'pickorder';
+    var isSingleScan = urlParams.get('mode') === 'single';
+
+    if (isPickorder) {
+      document.getElementById('scanner-mode-title').textContent = '📋 Pickorder Scanner';
+      document.getElementById('scan-hint').textContent = 'Continu scannen actief — richt op schaplabels';
+    }
+
+    var scannedCount = 0;
+    var lastScannedCode = '';
+    var lastScanTimestamp = 0;
+    var html5QrCode = null;
+    var torchEnabled = false;
+
+    // Web Audio Synthesizer voor betrouwbare luide piep zonder externe audiobestanden
+    var audioCtx = null;
+    function playBeepSound() {
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, audioCtx.currentTime); // A5 toon (helder magazijn-bliepje)
+        gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.16);
+      } catch (e) {
+        console.warn('Audio piep kon niet worden afgespeeld:', e);
+      }
+    }
+
+    function triggerHapticVibrate() {
+      if (navigator.vibrate) {
+        navigator.vibrate([100]);
+      }
+    }
+
+    function onCodeDetected(decodedText) {
+      var raw = String(decodedText || '').trim();
+      if (!raw) return;
+
+      var now = Date.now();
+      // Debounce: voorkom dat dezelfde code 10x per seconde afgaat (minstens 1.2s ertussen)
+      if (raw === lastScannedCode && (now - lastScanTimestamp) < 1400) {
+        return;
+      }
+
+      lastScannedCode = raw;
+      lastScanTimestamp = now;
+      scannedCount++;
+
+      // 1. Audio & Haptic Feedback
+      playBeepSound();
+      triggerHapticVibrate();
+
+      // 2. Visuele feedback (groene flits)
+      var reticle = document.getElementById('reticle');
+      if (reticle) {
+        reticle.classList.add('success-flash');
+        setTimeout(function() {
+          reticle.classList.remove('success-flash');
+        }, 350);
+      }
+
+      // UI bijwerken
+      document.getElementById('last-scanned-text').textContent = raw;
+      document.getElementById('scan-count-badge').textContent = scannedCount + ' gescand';
+
+      // 3. Stuur bericht via postMessage naar het hoofdvenster (de WebApp)
+      sendResultToParent(raw);
+
+      // In single-scan modus (bijv. voorraad muteren): na 1 scan direct sluiten en terugkeren
+      if (isSingleScan) {
+        setTimeout(function() {
+          closeAndReturn();
+        }, 400);
+      }
+    }
+
+    function sendResultToParent(code) {
+      var payload = {
+        type: 'G4S_QR_SCAN',
+        code: code,
+        timestamp: Date.now()
+      };
+
+      // Poging A: Via window.opener (als dit venster via window.open is geopend)
+      if (window.opener && !window.opener.closed) {
+        try {
+          window.opener.postMessage(payload, '*');
+          console.log('Verzonden via window.opener:', payload);
+        } catch (e) {
+          console.warn('Opener postMessage mislukt:', e);
+        }
+      }
+
+      // Poging B: Via BroadcastChannel (voor moderne browsers over alle tabs)
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          var bc = new BroadcastChannel('g4s_kleding_ede_scanner');
+          bc.postMessage(payload);
+          bc.close();
+        }
+      } catch (e) {
+        console.warn('BroadcastChannel mislukt:', e);
+      }
+
+      // Poging C: Via localStorage storage-event (werkt gegarandeerd over alle vensters van hetzelfde domein)
+      try {
+        localStorage.setItem('g4s_last_scan_event', JSON.stringify(payload));
+      } catch (e) {}
+    }
+
+    function closeAndReturn() {
+      if (html5QrCode) {
+        try { html5QrCode.stop(); } catch (e) {}
+      }
+      if (window.opener && !window.opener.closed) {
+        window.opener.focus();
+      }
+      window.close();
+    }
+
+    function toggleTorch() {
+      if (!html5QrCode) return;
+      try {
+        torchEnabled = !torchEnabled;
+        html5QrCode.applyVideoConstraints({
+          advanced: [{ torch: torchEnabled }]
+        }).then(function() {
+          var btn = document.getElementById('btn-torch');
+          if (torchEnabled) btn.classList.add('active');
+          else btn.classList.remove('active');
+        }).catch(function(err) {
+          console.warn('Zaklamp niet ondersteund door deze camera:', err);
+        });
+      } catch (e) {}
+    }
+
+    // Start Live Camera zodra pagina laadt
+    window.addEventListener('DOMContentLoaded', function() {
+      html5QrCode = new Html5Qrcode('scanner-video-region');
+
+      var config = {
+        fps: 20, // 20 frames per sec voor razendsnelle detectie
+        qrbox: function(w, h) {
+          var minDim = Math.min(w, h);
+          return { width: Math.floor(minDim * 0.72), height: Math.floor(minDim * 0.72) };
+        },
+        aspectRatio: 1.0
+      };
+
+      html5QrCode.start(
+        { facingMode: 'environment' },
+        config,
+        onCodeDetected,
+        function(err) {} // stil negeren van tussenliggende niet-scannende frames
+      ).then(function() {
+        console.log('Live camera scanner gestart');
+      }).catch(function(err) {
+        console.error('Camera fout:', err);
+        document.getElementById('scan-hint').textContent = '⚠️ Fout bij openen camera: ' + (err && err.message ? err.message : err);
+        document.getElementById('scan-hint').style.background = '#dc2626';
+        document.getElementById('scan-hint').style.color = '#fff';
+      });
+    });
+  </script>
+</body>
+</html>
+
